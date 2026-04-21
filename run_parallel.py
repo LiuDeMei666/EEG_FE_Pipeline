@@ -90,7 +90,7 @@ def worker(gpu_id, task_queue, out_dir, artifact_dirs, status_dict, finished_dic
 
 def main():
     parser = argparse.ArgumentParser(description="CTNet parallel training dispatcher.")
-    parser.add_argument('--config', type=str, default='/home/quanyj/LIUDEMEI/projects/EEG/CTNet_Pipeline/configs2aloso/a_loso_axisasym_e01c_2coral_lc10_100ep copy.yaml', help='YAML config file')
+    parser.add_argument('--config', type=str, default='/home/quanyj/LIUDEMEI/projects/EEG/CTNet_Pipeline/configs/dataset_A.yaml', help='YAML config file')
     parser.add_argument('--subjects', type=int, nargs='+', default=None, help='List of subjects (0-indexed)')
     parser.add_argument('--gpu1_capacity', type=int, default=9, help='Workers on GPU 1')
     parser.add_argument('--gpu2_capacity', type=int, default=0, help='Workers on GPU 2')
@@ -115,7 +115,6 @@ def main():
     preprocessing_cfg = cfg.get('preprocessing', {})
     use_ea = preprocessing_cfg.get('use_ea', cfg.get('use_ea', False))
     use_ra = preprocessing_cfg.get('use_ra', cfg.get('use_ra', False))
-    use_dann = bool(cfg.get('use_dann', False))
     dataset_key = str(dataset_type).strip().lower()
     should_auto_plot_tsne = dataset_key in {'a', 'b', 'dataset_a', 'dataset_b', 'bcic2a', 'bcic2b'}
 
@@ -146,7 +145,7 @@ def main():
 
     print(f"Dynamic Dispatch: {args.gpu1_capacity} workers on GPU {args.gpu1_id}, "
           f"{args.gpu2_capacity} workers on GPU {args.gpu2_id}")
-    print(f"Config: {args.config} | Dataset: {dataset_type} | use_ea: {use_ea} | use_ra: {use_ra} | use_dann: {use_dann}")
+    print(f"Config: {args.config} | Dataset: {dataset_type} | use_ea: {use_ea} | use_ra: {use_ra}")
     print(f"Results and logs will be saved to: {out_dir}")
     print("\n" * total_subjects)
 

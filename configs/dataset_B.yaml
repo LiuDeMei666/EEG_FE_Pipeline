@@ -1,10 +1,6 @@
 # Dataset B: BCI Competition IV-2b
-# 3-channel EEG, 2 classes (left hand, right hand)
-# Quick recipes:
-# - CTNet LOSO baseline: evaluate_mode=LOSO, model_name=CTNet, method=baseline
-# - AxisAsym subject-dependent mainline: evaluate_mode=subject_dependent, model_name=CTNetTSA2AxisAsym, method=baseline
-# - Proto-lite subject-dependent: method=proto_coral_dg, use_sep_loss=true, use_ef_loss=false, two_stage_refit.enabled=false
-# - SST-DPN-like two-stage: method=proto_coral_dg, use_sep_loss=false, use_ef_loss=true, lambda_sep=0.0, lambda_ef>0, two_stage_refit.enabled=true
+# Mainline config on main branch: pure model comparison only.
+# Experimental loss stacks live on branch codex/archive-experimental-stack.
 
 data:
   dir: "/home/quanyj/LIUDEMEI/projects/EEG/CTNet_Pipeline/datasets/mymat_b"
@@ -13,34 +9,12 @@ data:
   evaluate_mode: "subject_dependent" # subject_dependent or LOSO
 
 model_name: "CTNetTSA2AxisAsym" # CTNet or CTNetTSA2 or CTNetTSA2AxisAsym
-method: "baseline" # baseline or proto_coral_dg
+method: "baseline" # baseline only on main branch
 
-use_coral: false # legacy CORAL branch only; prefer method=proto_coral_dg for prototype experiments
-coral_mode: target_unlabeled # target_unlabeled or source_source
-coral_num_domains: 0 # 0 means auto-infer
-coral_lambda: 0.05
-coral_warmup_epochs: 20
-target_batch_size: 64
-coral_feature_level: penultimate # penultimate or token
-
-use_dann: false # legacy DANN branch only; only meaningful for CTNet + LOSO
-dann_mode: source_source # source_source or target_unlabeled or source_target
-dann_lambda: 0.05
-dann_warmup_epochs: 20
-dann_num_domains: 0 # 0 means auto-infer
-
-use_unet_frontend: false # legacy U-Net frontend; keep false for current mainline
+use_unet_frontend: false
 unet_checkpoint: null
 freeze_unet: true
 unet_pretrain_first: true
-unet_pretrain_use_target_unlabeled: false
-unet_pretrain_epochs: 30
-unet_lr: 0.001
-unet_batch_size: 64
-corrupt_gaussian_std: 0.05
-corrupt_temporal_mask_ratio: 0.1
-corrupt_channel_dropout_ratio: 0.1
-corrupt_bandstop_prob: 0.3
 
 model:
   emb_dim: 16
@@ -51,24 +25,32 @@ model:
   eegnet1_d: 2
   eegnet1_pool_size1: 4 # informational only; actual pooling is hardcoded: CTNet=8/8, TSA-family=4/8
   eegnet1_pool_size2: 8 # informational only; actual pooling is hardcoded: CTNet=8/8, TSA-family=4/8
-  eegnet1_dropout_rate: auto # auto or numeric; LOSO -> 0.25, otherwise -> 0.5
-  flatten_eegnet1: 496 # use 240 for CTNet; use 496 for CTNetTSA2 / CTNetTSA2AxisAsym
+  eegnet1_dropout_rate: auto # LOSO -> 0.25, non-LOSO -> 0.5
+  flatten_eegnet1: 496 # CTNet uses 240; TSA2 / AxisAsym use 496
   tsa_reduction: 4
   tsa_time_kernel_v2: 9
   tsa_gate_scale: 0.5
-  asym_branch_scale: 0.15 # only used by CTNetTSA2AxisAsym
+  asym_branch_scale: 0.15
 
 preprocessing:
-  use_ea: false # true or false
-  ea_mode: "per_fold" # per_fold or global
+  use_ea: false
+  ea_mode: "per_fold"
   use_ea_cache: true
   ea_cache_dir: ""
-  use_ra: false # true or false; do not combine with EA
-  ra_mode: "per_fold" # per_fold or global
+  use_ra: false
+  ra_mode: "per_fold"
   use_ra_cache: true
   ra_cache_dir: ""
   ra_max_iter: 50
   ra_tol: 1.0e-6
+  use_bandpass_filter: false
+  bandpass_low_hz: 4.0
+  bandpass_high_hz: 40.0
+  sampling_rate: 250
+  bandpass_order: 5
+  bandpass_filter_type: butter
+  bandpass_filt_mode: filtfilt
+  bandpass_filt_allowance: 2.0
 
 training:
   random_seed: 966
@@ -83,41 +65,20 @@ training:
     - 51
     - 1126
   random_seed_mode: fixed # fixed or random
-  seed_jitter_enabled: false # true or false
+  seed_jitter_enabled: false
   seed_jitter_range: 0
   epochs: 1000
   batch_size: 72
   learning_rate: 0.001
   validate_ratio: 0.3
-  n_aug: 3 # 0 for no augmentation
-  n_seg: 8 # usually pair with n_aug
-
-two_stage_refit:
-  enabled: false # true or false
-  refit_epochs: 50
-  refit_lr: 0.0003
+  n_aug: 3
+  n_seg: 8
 
 tta:
-  enabled: false # true or false; used in eval/eval_online_tta rather than normal training
+  enabled: false
   method: none # none or bn_adapt or tent
   batch_size: 72
   steps_per_batch: 1
   lr: 1.0e-4
   reset_per_subject: true
-  update_scope: bn_affine_only # bn_affine_only or all_bn_stats
-
-proto_coral_dg:
-  warmup_epochs: 10 # set 0 to disable warm-up; Stage-2 refit always uses the full post-warmup loss form
-  temperature: 0.07
-  lambda_coral: 0.0 # 0.0 for subject-dependent Proto-lite / SST-DPN-like; try 0.01 for LOSO full ProtoCORAL-DG
-  lambda_cpt: 0.5
-  lambda_sep: 0.1 # set 0.0 and use_sep_loss=false for SST-DPN-like two-stage refit
-  lambda_ef: 0.0 # set >0 and use_ef_loss=true for SST-DPN-like two-stage refit
-  sep_margin: 0.3
-  proto_cpt_momentum: 0.9
-  use_global_coral: false # false for subject_dependent; true for LOSO full ProtoCORAL-DG
-  use_ccoral: false # false for subject_dependent; true for LOSO full ProtoCORAL-DG
-  use_dpl: true # enables L_cpt
-  use_sep_loss: true # true for Proto-lite; false for SST-DPN-like two-stage refit
-  use_ef_loss: false # false for Proto-lite; true for SST-DPN-like two-stage refit
-  use_balanced_domain_class_sampler: false # usually false; only meaningful when multiple domains exist in-batch
+  update_scope: bn_affine_only

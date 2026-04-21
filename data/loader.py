@@ -602,43 +602,29 @@ class BalancedDomainClassBatchSampler(torch.utils.data.Sampler):
 
 def build_fold_dataloaders(dir_path, dataset_type, n_sub, mode_evaluate="LOSO", n_total=9,
                            batch_size=72, validate_ratio=0.3, target_batch_size=None,
-                           within_session_n_splits=5, within_session_fold_id=0, within_session_shuffle=True, within_session_random_state=42,
-                           subjectwise_cv_n_splits=10, subjectwise_cv_shuffle=True, subjectwise_cv_random_state=42,
-                           subjectwise_cv_val_subjects=7, subjectwise_cv_cache_dir=None, subjectwise_cv_subject_codes=None,
+                           within_session_n_splits=5, within_session_fold_id=0,
+                           within_session_shuffle=True, within_session_random_state=42,
+                           subjectwise_cv_n_splits=10, subjectwise_cv_shuffle=True,
+                           subjectwise_cv_random_state=42, subjectwise_cv_val_subjects=7,
+                           subjectwise_cv_cache_dir=None, subjectwise_cv_subject_codes=None,
                            use_ea=False, ea_mode="per_fold", use_ea_cache=True, ea_cache_dir=None,
-                           use_ra=False, ra_mode="per_fold", use_ra_cache=True, ra_cache_dir=None, ra_max_iter=50, ra_tol=1e-6,
+                           use_ra=False, ra_mode="per_fold", use_ra_cache=True, ra_cache_dir=None,
+                           ra_max_iter=50, ra_tol=1e-6,
                            use_bandpass_filter=False, bandpass_low_hz=4.0, bandpass_high_hz=40.0,
                            sampling_rate=None, bandpass_order=5, bandpass_filter_type='butter',
                            bandpass_filt_mode='filtfilt', bandpass_filt_allowance=2.0,
-                           use_coral=False, coral_mode='target_unlabeled',
-                           use_dann=False, dann_mode='source_source',
-                           need_domain_ids=False, use_balanced_domain_class_sampler=False, return_info=False):
-    """Build train/val/test loaders and optional target-unlabeled loader for one fold."""
+                           return_info=False, **legacy_kwargs):
+    """Build baseline train/val/test loaders for one fold.
+
+    Extra legacy kwargs are accepted and ignored so old helper scripts do not crash on main.
+    """
     evaluate_mode = str(mode_evaluate)
-    is_loso = evaluate_mode.upper().startswith(_LOSO_PREFIX)
-    coral_mode = str(coral_mode)
     if use_ea and use_ra:
         raise ValueError('use_ea and use_ra are mutually exclusive.')
-    if use_coral and use_dann:
-        valid_combo = str(coral_mode) == 'target_unlabeled' and str(dann_mode) in {'target_unlabeled', 'source_target'}
-        if not valid_combo:
-            raise ValueError('Combined CORAL + DANN v1 only supports target_unlabeled/source_target DANN with target_unlabeled CORAL.')
-    if use_coral and not is_loso:
-        raise ValueError("Deep CORAL currently supports LOSO only.")
-    if use_dann and not is_loso:
-        raise ValueError("DANN currently supports LOSO only.")
-    valid_dann_modes = {'source_source', 'source_source_pairwise', 'pairwise_source_source', 'target_unlabeled', 'source_target'}
-    if use_dann and str(dann_mode) not in valid_dann_modes:
-        raise ValueError(f"Unsupported dann_mode: {dann_mode}")
-    if use_coral and use_ra:
-        raise ValueError('RA + CORAL is not supported in v1.')
 
     info = {
         'loaded_from_ea_cache': False,
         'ea_cache_path': None,
-        'loaded_from_ra_cache': False,
-        'ra_cache_path': None,
-        'alignment_method': 'none',
         'loaded_from_ra_cache': False,
         'ra_cache_path': None,
         'alignment_method': 'none',
@@ -651,31 +637,17 @@ def build_fold_dataloaders(dir_path, dataset_type, n_sub, mode_evaluate="LOSO", 
         'bandpass_range_hz': None,
         'bandpass_filter_type': None,
         'bandpass_filt_mode': None,
-        'coral_mode': coral_mode,
-        'dann_mode': str(dann_mode),
-        'need_domain_ids': bool(need_domain_ids),
-        'synthetic_domain_ids': False,
-        'using_balanced_domain_class_sampler': False,
-        'balanced_group_count': 0,
     }
 
-    target_batch_size = target_batch_size or batch_size
-    target_unlabeled_data = None
-    source_domain_ids = None
+    is_within_session = evaluate_mode.lower() == 'withinsession'
+    is_subjectwise_cv = evaluate_mode.lower() == 'subjectwisecv'
 
-    is_within_session = str(evaluate_mode).lower() == 'withinsession'
-    is_subjectwise_cv = str(evaluate_mode).lower() == 'subjectwisecv'
     if is_within_session:
-        if use_ea or use_ra or use_coral or use_dann:
-            raise ValueError('WithinSession v1 currently supports classification-only legacy CORAL/DANN runs.')
+        if use_ea or use_ra:
+            raise ValueError('WithinSession mainline only supports classification without EA/RA.')
         if dataset_type != 'PhysionetMI':
-            raise ValueError(f'WithinSession v1 currently supports PhysionetMI only, got {dataset_type}.')
+            raise ValueError(f'WithinSession currently supports PhysionetMI only, got {dataset_type}.')
         full_data, full_label = load_physionetmi_subject_trials(dir_path, n_sub)
-        data_cfg = {}
-        try:
-            import yaml as _yaml  # noop to avoid lint complaints in static patch context
-        except Exception:
-            pass
         source_data, source_label, test_data, test_label = _build_within_session_split(
             full_data,
             full_label,
@@ -686,14 +658,13 @@ def build_fold_dataloaders(dir_path, dataset_type, n_sub, mode_evaluate="LOSO", 
         )
         info['source_shape_before_ea'] = tuple(source_data.shape)
         info['target_shape_before_ea'] = tuple(test_data.shape)
-        info['alignment_method'] = 'none'
         info['source_shape_after_ea'] = tuple(source_data.shape)
         info['target_shape_after_ea'] = tuple(test_data.shape)
     elif is_subjectwise_cv:
-        if use_ea or use_ra or use_coral or use_dann:
-            raise ValueError('SubjectWiseCV v1 currently supports classification-only legacy CORAL/DANN runs.')
+        if use_ea or use_ra:
+            raise ValueError('SubjectWiseCV mainline only supports classification without EA/RA.')
         if dataset_type != 'SleepEDFx':
-            raise ValueError(f'SubjectWiseCV v1 currently supports SleepEDFx only, got {dataset_type}.')
+            raise ValueError(f'SubjectWiseCV currently supports SleepEDFx only, got {dataset_type}.')
         source_data, source_label, val_data, val_label, test_data, test_label, split_info = _build_sleepedfx_subjectwise_split(
             dir_path,
             fold_id=int(n_sub) - 1,
@@ -706,63 +677,9 @@ def build_fold_dataloaders(dir_path, dataset_type, n_sub, mode_evaluate="LOSO", 
         )
         info['source_shape_before_ea'] = tuple(source_data.shape)
         info['target_shape_before_ea'] = tuple(test_data.shape)
-        info['alignment_method'] = 'none'
         info['source_shape_after_ea'] = tuple(source_data.shape)
         info['target_shape_after_ea'] = tuple(test_data.shape)
         info['subjectwise_split'] = split_info
-    elif use_coral or (use_dann and str(dann_mode) in {'target_unlabeled', 'source_target'}):
-        source_subjects, _, _ = load_data_LOSO_subjects(dir_path, dataset_type, n_sub, n_total=n_total)
-        if need_domain_ids or (use_coral and coral_mode == 'source_source'):
-            source_data, source_label, source_domain_ids = concatenate_source_subjects_with_domains(source_subjects)
-        else:
-            source_data, source_label = concatenate_source_subjects(source_subjects)
-        if use_coral:
-            if coral_mode == 'target_unlabeled':
-                target_unlabeled_data, target_unlabeled_label = load_data(dir_path, dataset_type, n_sub, mode='test')
-                test_data = target_unlabeled_data.copy()
-                test_label = target_unlabeled_label.copy()
-            elif coral_mode == 'source_source':
-                test_data, test_label = load_subject_merged(dir_path, dataset_type, n_sub)
-            else:
-                raise ValueError(f"Unsupported coral_mode: {coral_mode}")
-        else:
-            target_unlabeled_data, target_unlabeled_label = load_data(dir_path, dataset_type, n_sub, mode='test')
-            test_data = target_unlabeled_data.copy()
-            test_label = target_unlabeled_label.copy()
-
-        if use_bandpass_filter:
-            sampling_rate = sampling_rate or _get_default_sampling_rate(dataset_type)
-            source_data = apply_bandpass_filter_trials(
-                source_data, bandpass_low_hz, bandpass_high_hz, sampling_rate, order=bandpass_order,
-                filter_type=bandpass_filter_type, filt_mode=bandpass_filt_mode, filt_allowance=bandpass_filt_allowance,
-            )
-            target_unlabeled_data = apply_bandpass_filter_trials(
-                target_unlabeled_data, bandpass_low_hz, bandpass_high_hz, sampling_rate, order=bandpass_order,
-                filter_type=bandpass_filter_type, filt_mode=bandpass_filt_mode, filt_allowance=bandpass_filt_allowance,
-            )
-            test_data = target_unlabeled_data.copy()
-            info['bandpass_applied'] = True
-            info['bandpass_range_hz'] = (float(bandpass_low_hz), float(bandpass_high_hz))
-            info['bandpass_filter_type'] = str(bandpass_filter_type)
-            info['bandpass_filt_mode'] = str(bandpass_filt_mode)
-
-        info['source_shape_before_ea'] = tuple(source_data.shape)
-        info['target_shape_before_ea'] = tuple(test_data.shape)
-
-        if use_ea:
-            info['alignment_method'] = 'ea'
-            if ea_mode != "per_fold":
-                raise ValueError(f"Unsupported ea_mode: {ea_mode}")
-            source_data, source_label, target_unlabeled_data, _, _, _ = apply_ea_subjectwise(
-                source_subjects,
-                target_unlabeled_data,
-            )
-            test_data = target_unlabeled_data.copy()
-
-        info['source_shape_after_ea'] = tuple(source_data.shape)
-        info['target_shape_after_ea'] = tuple(test_data.shape)
-        if target_unlabeled_data is not None:
-            info['target_unlabeled_shape'] = tuple(target_unlabeled_data.shape)
     else:
         source_data, source_label, test_data, test_label, info = load_data_evaluate(
             dir_path,
@@ -790,126 +707,47 @@ def build_fold_dataloaders(dir_path, dataset_type, n_sub, mode_evaluate="LOSO", 
             bandpass_filt_allowance=bandpass_filt_allowance,
             return_info=True,
         )
-        if (use_dann or need_domain_ids) and is_loso:
-            source_subjects_dann, _, _ = load_data_LOSO_subjects(
-                dir_path,
-                dataset_type,
-                n_sub,
-                n_total=n_total,
-            )
-            _, _, source_domain_ids = concatenate_source_subjects_with_domains(source_subjects_dann)
-
-    info.setdefault('need_domain_ids', bool(need_domain_ids))
-    info.setdefault('synthetic_domain_ids', False)
-    info.setdefault('using_balanced_domain_class_sampler', False)
-    info.setdefault('balanced_group_count', 0)
 
     source_label = np.transpose(source_label)[0]
     test_label = np.transpose(test_label)[0]
-    if is_subjectwise_cv:
-        val_label = np.transpose(val_label)[0]
-    if source_domain_ids is not None:
-        source_domain_ids = source_domain_ids.astype(np.int64)
-    elif need_domain_ids:
-        source_domain_ids = np.zeros((source_label.shape[0],), dtype=np.int64)
-        info['synthetic_domain_ids'] = True
-
     source_data = np.expand_dims(source_data, axis=1).astype(np.float32)
     test_data = np.expand_dims(test_data, axis=1).astype(np.float32)
     arrays = [source_data, test_data]
 
     if is_subjectwise_cv:
+        val_label = np.transpose(val_label)[0]
         val_data = np.expand_dims(val_data, axis=1).astype(np.float32)
         arrays = [source_data, val_data, test_data]
-
-    if target_unlabeled_data is not None:
-        target_unlabeled_data = np.expand_dims(target_unlabeled_data, axis=1).astype(np.float32)
-        arrays.append(target_unlabeled_data)
 
     normalized_arrays, source_mean, source_std = _normalize_with_source_stats(source_data, arrays)
     source_data = normalized_arrays[0].astype(np.float32)
     if is_subjectwise_cv:
         val_data = normalized_arrays[1].astype(np.float32)
         test_data = normalized_arrays[2].astype(np.float32)
-        target_norm_offset = 3
     else:
         test_data = normalized_arrays[1].astype(np.float32)
-        target_norm_offset = 2
-    if target_unlabeled_data is not None:
-        target_unlabeled_data = normalized_arrays[target_norm_offset].astype(np.float32)
 
     shuffle_num = np.random.permutation(len(source_data))
     source_data = source_data[shuffle_num, :, :, :]
     source_label = source_label[shuffle_num]
-    if source_domain_ids is not None:
-        source_domain_ids = source_domain_ids[shuffle_num]
 
-    train_domain_ids = None
-    full_trainval_data = None
-    full_trainval_label = None
-    full_trainval_domain_ids = None
     if is_subjectwise_cv:
         train_data, train_label = source_data, source_label
-        if source_domain_ids is not None:
-            train_domain_ids = source_domain_ids
-        full_trainval_data = np.concatenate((train_data, val_data), axis=0).astype(np.float32)
-        full_trainval_label = np.concatenate((train_label, val_label), axis=0).astype(np.int64)
-        if need_domain_ids:
-            if source_domain_ids is not None:
-                val_domain_ids = np.zeros((val_label.shape[0],), dtype=np.int64)
-                full_trainval_domain_ids = np.concatenate((source_domain_ids, val_domain_ids), axis=0)
-            else:
-                full_trainval_domain_ids = np.zeros((full_trainval_label.shape[0],), dtype=np.int64)
     else:
         train_data, train_label, val_data, val_label = _split_source_train_val(
             source_data,
             source_label,
             validate_ratio,
         )
-        if source_domain_ids is not None:
-            train_domain_ids = source_domain_ids[:len(train_data)]
-            full_trainval_domain_ids = source_domain_ids.astype(np.int64)
-        elif need_domain_ids:
-            full_trainval_domain_ids = np.zeros((source_label.shape[0],), dtype=np.int64)
-        full_trainval_data = source_data.astype(np.float32)
-        full_trainval_label = source_label.astype(np.int64)
 
-    if train_domain_ids is not None:
-        train_dataset = torch.utils.data.TensorDataset(
+    train_loader = torch.utils.data.DataLoader(
+        dataset=torch.utils.data.TensorDataset(
             torch.from_numpy(train_data),
             torch.from_numpy(train_label - 1),
-            torch.from_numpy(train_domain_ids),
-        )
-    else:
-        train_dataset = torch.utils.data.TensorDataset(
-            torch.from_numpy(train_data),
-            torch.from_numpy(train_label - 1),
-        )
-
-    train_batch_sampler = None
-    if use_balanced_domain_class_sampler and train_domain_ids is not None:
-        group_keys = {(int(domain_id), int(label)) for domain_id, label in zip(train_domain_ids.tolist(), (train_label - 1).tolist())}
-        info['balanced_group_count'] = len(group_keys)
-        if len(group_keys) >= 2:
-            train_batch_sampler = BalancedDomainClassBatchSampler(
-                train_label - 1,
-                train_domain_ids,
-                batch_size=batch_size,
-                drop_last=False,
-            )
-            info['using_balanced_domain_class_sampler'] = True
-
-    if train_batch_sampler is not None:
-        train_loader = torch.utils.data.DataLoader(
-            dataset=train_dataset,
-            batch_sampler=train_batch_sampler,
-        )
-    else:
-        train_loader = torch.utils.data.DataLoader(
-            dataset=train_dataset,
-            batch_size=batch_size,
-            shuffle=True,
-        )
+        ),
+        batch_size=batch_size,
+        shuffle=True,
+    )
     val_loader = torch.utils.data.DataLoader(
         dataset=torch.utils.data.TensorDataset(
             torch.from_numpy(val_data),
@@ -927,35 +765,19 @@ def build_fold_dataloaders(dir_path, dataset_type, n_sub, mode_evaluate="LOSO", 
         shuffle=False,
     )
 
-    target_unlabeled_loader = None
-    if target_unlabeled_data is not None:
-        target_unlabeled_loader = torch.utils.data.DataLoader(
-            dataset=torch.utils.data.TensorDataset(torch.from_numpy(target_unlabeled_data)),
-            batch_size=target_batch_size,
-            shuffle=True,
-            drop_last=True,
-        )
-
     bundle = {
         'train_loader': train_loader,
         'val_loader': val_loader,
         'test_loader': test_loader,
-        'target_unlabeled_loader': target_unlabeled_loader,
+        'target_unlabeled_loader': None,
         'aug_train_data': source_data.astype(np.float32),
         'aug_train_label': source_label.astype(np.int64),
         'test_label_tensor': torch.from_numpy(test_label - 1),
         'info': info,
         'source_mean': source_mean,
         'source_std': source_std,
-        'train_domain_ids': torch.from_numpy(train_domain_ids) if train_domain_ids is not None else None,
-        'full_trainval_data': full_trainval_data.astype(np.float32),
-        'full_trainval_label': full_trainval_label.astype(np.int64),
-        'full_trainval_domain_ids': (
-            torch.from_numpy(full_trainval_domain_ids.astype(np.int64))
-            if full_trainval_domain_ids is not None
-            else None
-        ),
     }
     if return_info:
         return bundle
     return bundle
+

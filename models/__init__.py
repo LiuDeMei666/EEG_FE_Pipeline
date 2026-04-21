@@ -1,9 +1,10 @@
 """
-Model Registry - Extensible model selection system.
+Model registry for the pure-model mainline.
 
-Usage:
-    from models import build_model
-    model = build_model("CTNet", dataset_type="A", cfg=cfg)
+Main branch policy:
+- keep only backbone/model variants
+- do not wrap models with extra training methods
+- experimental method layers live on codex/archive-experimental-stack
 """
 
 from .ctnet import number_class_channel
@@ -12,10 +13,6 @@ from .ctnet import number_class_channel
 def _is_loso_mode(cfg):
     evaluate_mode = str(cfg.get('data', {}).get('evaluate_mode', ''))
     return evaluate_mode.upper().startswith('LOSO')
-
-
-def _resolve_method(cfg):
-    return str(cfg.get('method', 'baseline')).strip().lower()
 
 
 def _resolve_eegnet_dropout_rate(cfg, default_non_loso=0.5, default_loso=0.25):
@@ -68,6 +65,7 @@ def _build_ctnet_tsa2(dataset_type, cfg):
         tsa_gate_scale=m.get('tsa_gate_scale', 0.5),
     )
 
+
 def _build_ctnet_tsa2_axisasym(dataset_type, cfg):
     from .ctnet_tsa2_axisasym import EEGTSA2AxisAsym
     m = cfg['model']
@@ -92,28 +90,11 @@ MODEL_REGISTRY = {
 }
 
 
-def _wrap_method(base_model, dataset_type, cfg):
-    method = _resolve_method(cfg)
-    if method in {'', 'baseline', 'none'}:
-        return base_model
-    if method != 'proto_coral_dg':
-        raise ValueError(f'Unknown method {method!r}. Supported methods: baseline, proto_coral_dg')
-
-    from .proto_coral_dg import ProtoCORALDGWrapper
-
-    feat_dim = int(cfg.get('model', {}).get('flatten_eegnet1', 0) or getattr(base_model, 'flatten_eeg1', 0) or 0)
-    num_classes, _ = number_class_channel(dataset_type)
-    method_cfg = cfg.get('proto_coral_dg', {})
-    temperature = float(method_cfg.get('temperature', 0.07))
-    return ProtoCORALDGWrapper(base_model, feat_dim=feat_dim, num_classes=num_classes, temperature=temperature)
-
-
 def build_model(model_name, dataset_type, cfg):
     if model_name not in MODEL_REGISTRY:
         available = ', '.join(MODEL_REGISTRY.keys())
         raise ValueError(f"Unknown model '{model_name}'. Available: {available}")
-    base_model = MODEL_REGISTRY[model_name](dataset_type, cfg)
-    return _wrap_method(base_model, dataset_type, cfg)
+    return MODEL_REGISTRY[model_name](dataset_type, cfg)
 
 
 def list_models():
