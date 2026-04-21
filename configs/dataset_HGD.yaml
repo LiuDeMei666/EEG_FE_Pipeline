@@ -1,0 +1,88 @@
+# Dataset HGD: High-Gamma Dataset (Schirrmeister2017)
+# 128-channel EEG, 4 classes (left hand, right hand, feet, rest)
+# Official split: train/*.edf for training, test/*.edf for testing
+
+data:
+  dir: "/home/quanyj/LIUDEMEI/data/raw/high-gamma-dataset"
+  dataset_type: "HGD"
+  n_subject: 14
+  evaluate_mode: "subject_dependent" # subject_dependent or LOSO
+
+model_name: "CTNetTSA2"
+
+use_coral: false
+coral_mode: target_unlabeled
+coral_num_domains: 0
+coral_lambda: 0.05
+coral_warmup_epochs: 20
+target_batch_size: 64
+coral_feature_level: penultimate
+
+use_dann: false
+dann_mode: source_source
+dann_lambda: 0.05
+dann_warmup_epochs: 20
+dann_num_domains: 0
+
+use_unet_frontend: false
+unet_checkpoint: null
+freeze_unet: true
+unet_pretrain_first: true
+unet_pretrain_use_target_unlabeled: false
+unet_pretrain_epochs: 30
+unet_lr: 0.001
+unet_batch_size: 64
+corrupt_gaussian_std: 0.05
+corrupt_temporal_mask_ratio: 0.1
+corrupt_channel_dropout_ratio: 0.1
+corrupt_bandstop_prob: 0.3
+
+model:
+  emb_dim: 16
+  heads: 2
+  depth: 6
+  eegnet1_f1: 8
+  eegnet1_kernel_size: 64
+  eegnet1_d: 2
+  eegnet1_pool_size1: 8
+  eegnet1_pool_size2: 8
+  eegnet1_dropout_rate: auto
+  flatten_eegnet1: 240
+  tsa_reduction: 4
+  tsa_time_kernel_v2: 9
+  tsa_gate_scale: 0.5
+
+preprocessing:
+  use_ea: false
+  ea_mode: "per_fold"
+  use_ea_cache: true
+  ea_cache_dir: ""
+  use_ra: false
+  ra_mode: "per_fold"
+  use_ra_cache: true
+  ra_cache_dir: ""
+  ra_max_iter: 50
+  ra_tol: 1.0e-6
+  sampling_rate: 250
+
+training:
+  random_seed_mode: random
+  random_seed: 966
+  subject_seeds: [1310, 1096, 1352, 602, 1064, 2000, 825, 112, 1006, 314, 1723, 887, 451, 1661]
+  seed_jitter_enabled: false
+  seed_jitter_range: 0
+  epochs: 1000
+  batch_size: 16
+  learning_rate: 0.001
+  validate_ratio: 0.3
+  n_aug: 3
+  n_seg: 8
+
+tta:
+  enabled: false
+  method: none
+  batch_size: 16
+  steps_per_batch: 1
+  lr: 1.0e-4
+  reset_per_subject: true
+  update_scope: bn_affine_only

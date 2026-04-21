@@ -1,0 +1,105 @@
+data:
+  dir: /home/quanyj/LIUDEMEI/projects/EEG/CTNet_Pipeline/datasets/mymat_a
+  dataset_type: A
+  n_subject: 9
+  evaluate_mode: LOSO
+model_name: CTNetTSA2AxisAsym
+method: proto_coral_dg
+use_coral: false
+coral_mode: target_unlabeled
+coral_num_domains: 0
+coral_lambda: 0.05
+coral_warmup_epochs: 20
+target_batch_size: 64
+coral_feature_level: penultimate
+use_dann: false
+dann_mode: source_source
+dann_lambda: 0.05
+dann_warmup_epochs: 20
+dann_num_domains: 0
+use_unet_frontend: false
+unet_checkpoint: null
+freeze_unet: true
+unet_pretrain_first: true
+unet_pretrain_use_target_unlabeled: false
+unet_pretrain_epochs: 30
+unet_lr: 0.001
+unet_batch_size: 64
+corrupt_gaussian_std: 0.05
+corrupt_temporal_mask_ratio: 0.1
+corrupt_channel_dropout_ratio: 0.1
+corrupt_bandstop_prob: 0.3
+model:
+  emb_dim: 16
+  heads: 2
+  depth: 6
+  eegnet1_f1: 8
+  eegnet1_kernel_size: 64
+  eegnet1_d: 2
+  eegnet1_pool_size1: 4
+  eegnet1_pool_size2: 8
+  eegnet1_dropout_rate: auto
+  flatten_eegnet1: 496
+  tsa_reduction: 4
+  tsa_time_kernel_v2: 9
+  tsa_gate_scale: 0.5
+  asym_branch_scale: 0.15
+preprocessing:
+  use_ea: false
+  ea_mode: per_fold
+  use_ea_cache: true
+  ea_cache_dir: ''
+  use_ra: false
+  ra_mode: per_fold
+  use_ra_cache: true
+  ra_cache_dir: ''
+  ra_max_iter: 50
+  ra_tol: 1.0e-06
+training:
+  random_seed: 966
+  subject_seeds:
+  - 1310
+  - 1096
+  - 1352
+  - 602
+  - 1064
+  - 2000
+  - 825
+  - 112
+  - 1006
+  random_seed_mode: fixed
+  seed_jitter_enabled: false
+  seed_jitter_range: 0
+  epochs: 100
+  batch_size: 72
+  learning_rate: 0.001
+  validate_ratio: 0.3
+  n_aug: 3
+  n_seg: 8
+two_stage_refit:
+  enabled: false
+  refit_epochs: 20
+  refit_lr: 0.0003
+tta:
+  enabled: false
+  method: none
+  batch_size: 72
+  steps_per_batch: 1
+  lr: 0.0001
+  reset_per_subject: true
+  update_scope: bn_affine_only
+proto_coral_dg:
+  warmup_epochs: 20
+  temperature: 0.07
+  lambda_coral: 1.0
+  lambda_cpt: 0.1
+  lambda_sep: 0.01
+  lambda_ef: 0.0001
+  sep_margin: 0.3
+  proto_cpt_momentum: 0.9
+  use_global_coral: true
+  use_ccoral: true
+  use_dpl: true
+  use_sep_loss: true
+  use_ef_loss: true
+  use_balanced_domain_class_sampler: false

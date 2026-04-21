@@ -1,0 +1,15 @@
+results/
+datasets/
+__pycache__/
+*.pyc
+*.pyo
+*.pth
+*.pt
+*.npz
+*.npy
+*.log
+*.tmp
+*.bak
+*.swp
+.DS_Store
+.pytest_cache/

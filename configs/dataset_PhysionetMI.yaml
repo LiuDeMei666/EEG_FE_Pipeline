@@ -1,0 +1,42 @@
+data:
+  dir: "/home/quanyj/LIUDEMEI/data/raw/eegmmidb"
+  dataset_type: "PhysionetMI"
+  n_subject: 109
+  evaluate_mode: "WithinSession"
+  within_session_n_splits: 5
+  within_session_fold_id: 0
+  within_session_shuffle: true
+  within_session_random_state: 42
+
+model_name: "CTNetTSA2"
+model:
+  eegnet1_f1: 8
+  eegnet1_kernel_size: 64
+  eegnet1_d: 2
+  eegnet1_pool_size1: 8
+  eegnet1_pool_size2: 8
+  eegnet1_dropout_rate: auto
+  flatten_eegnet1: 112
+  tsa_reduction: 4
+  tsa_time_kernel_v2: 9
+  tsa_gate_scale: 0.5
+
+preprocessing:
+  sampling_rate: 160
+  use_ea: false
+  use_ra: false
+  ra_mode: per_fold
+  use_ra_cache: true
+  use_bandpass_filter: false
+
+training:
+  random_seed_mode: random
+  random_seed: 966
+  batch_size: 32
+  learning_rate: 0.001
+  epochs: 300
+  validate_ratio: 0.2
+  n_aug: 3
+  n_seg: 8
+  seed_jitter_enabled: false
+  seed_jitter_range: 0
